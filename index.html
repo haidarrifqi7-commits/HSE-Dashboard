@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laporan HSE Proyek</title>
+<style>
+:root{--bg:#fff;--fg:#17212b;--mut:#5d6b78;--line:#cfd6dd;--head:#14324a;--acc:#f2b705;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10181f;--fg:#e6edf3;--mut:#9aa8b5;--line:#33414e;--head:#1d4666;color-scheme:dark}}
+body{margin:0;font:15px/1.45 "Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+header{background:var(--head);color:#fff;padding:12px;border-bottom:6px solid var(--acc)}
+h1{font-size:19px;margin:0}h2{font-size:16px;border-bottom:3px solid var(--acc);padding-bottom:4px;margin-top:24px}
+main,nav,#bar{max-width:900px;margin:auto;padding:8px 12px}
+nav,#bar{display:flex;gap:6px;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg);box-sizing:border-box}
+button{cursor:pointer}button.on,.main{background:var(--acc);color:#17212b;border-color:var(--acc);font-weight:600}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.kpi div{padding:8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.kpi b{display:block;font-size:24px}small{color:var(--mut)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}th{background:var(--head);color:#fff}
+.chart{display:flex;align-items:flex-end;gap:4px;height:130px}
+.chart div{flex:1;text-align:center;font-size:10px}.chart i{display:block;background:var(--acc);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.photos img{width:100%;height:130px;object-fit:cover}
+.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:center;margin-top:30px}.sign div{padding-top:70px;border-bottom:1px solid var(--fg)}
+@media print{@page{size:A4;margin:12mm}:root{--bg:#fff;--fg:#000;--mut:#444;--line:#999;--head:#14324a}
+nav,#bar,button,.noprint{display:none!important}header,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr,figure,.sign{break-inside:avoid}}
+</style></head><body>
+<header><h1 id="title">Laporan HSE / HSE Report</h1><div id="sub"></div></header>
+<nav id="nav"></nav><div id="bar"></div><main id="app"></main>
+<script>
+const KAT=['Fatality','LTI','RWC','MTC','FAI','Near Miss','Property Damage','Environmental','Fire'];
+const F=(k,l,t='text',o)=>({k,l,t,o});
+const BASE=[F('tgl','Tanggal / Date','date'),F('pt','Perusahaan / Company')];
+const LOG={
+ manpower:{n:'Manpower',f:[F('org','Jumlah orang / Headcount','number'),F('jam','Jam kerja per orang','number'),F('lo','Orang lembur','number'),F('jl','Jam lembur per orang','number'),F('cek','APD diperiksa','number'),F('patuh','APD patuh','number'),F('cuaca','Cuaca / Weather','select',['Cerah','Berawan','Gerimis','Hujan'])]},
+ kegiatan:{n:'Kegiatan',f:[F('jenis','Jenis kegiatan','select',['TBM Pagi','TBM Lembur','Safety Induction','Safety Patrol','Safety Meeting','Safety Cleaning','Emergency Drill','Training','Inspeksi APAR','Inspeksi Alat']),F('peserta','Peserta','number'),F('ket','Topik / Hasil')]},
+ temuan:{n:'Temuan',f:[F('lok','Lokasi'),F('tipe','Tipe','select',['Unsafe Act','Unsafe Condition']),F('risk','Risiko','select',['Rendah','Sedang','Tinggi']),F('ket','Uraian temuan','area'),F('aksi','Tindakan perbaikan'),F('pic','PIC'),F('due','Due date','date'),F('closed','Tanggal closed','date')]},
+ insiden:{n:'Insiden',f:[F('kat','Kategori','select',KAT),F('lok','Lokasi'),F('ket','Kronologi','area'),F('hari','Hari kerja hilang','number'),F('akar','Akar masalah'),F('aksi','Tindakan perbaikan')]},
+ permit:{n:'Permit',f:[F('no','No. permit'),F('jenis','Jenis','select',['Working at Height','Hot Work','Confined Space','Lifting','Electrical','Excavation','Lembur']),F('lok','Lokasi')]},
+ foto:{n:'Foto',f:[F('img','Foto / Photo','file'),F('ket','Keterangan')]}
+};
+const SET=[F('pelapor','Perusahaan pelapor'),F('proyek','Nama proyek'),F('owner','Owner'),F('mc','Main contractor'),F('oleh','Dibuat oleh'),F('periksa','Diperiksa oleh'),F('tahu','Diketahui oleh'),F('saldo','Saldo safe manhours awal','number')];
+let S={set:{},manpower:[],kegiatan:[],temuan:[],insiden:[],permit:[],foto:[]},db,tab='dash',edit=null;
+const local=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let mode='Mingguan',ref=local(new Date()),co='';
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=v=>+v||0, sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+const fmt=(v,d=0)=>v===null?'-':v.toLocaleString('id-ID',{maximumFractionDigits:d});
+const mh=x=>num(x.org)*num(x.jam)+num(x.lo)*num(x.jl);
+
+function save(){const t=db.transaction('s','readwrite');t.objectStore('s').put(S,'data');t.onerror=t.onabort=()=>alert('Gagal menyimpan. Segera Backup data.');}
+function range(shift=0){
+ let a=new Date(ref+'T12:00'),b;
+ if(mode==='Harian'){a.setDate(a.getDate()+shift);b=new Date(a);}
+ else if(mode==='Mingguan'){a.setDate(a.getDate()-a.getDay()+7*shift);b=new Date(a);b.setDate(b.getDate()+6);}
+ else{a=new Date(a.getFullYear(),a.getMonth()+shift,1,12);b=new Date(a.getFullYear(),a.getMonth()+1,0,12);}
+ return[local(a),local(b)];
+}
+const pick=(k,[a,b])=>S[k].filter(x=>x.tgl>=a&&x.tgl<=b&&(!co||x.pt===co)).sort((x,y)=>x.tgl.localeCompare(y.tgl));
+function stats(r){
+ const m=pick('manpower',r),i=pick('insiden',r),t=pick('temuan',r),h=sum(m,mh),days=new Set(m.map(x=>x.tgl)).size;
+ const n=(...k)=>i.filter(x=>k.includes(x.kat)).length,cek=sum(m,x=>num(x.cek));
+ const last=S.insiden.filter(x=>(x.kat==='LTI'||x.kat==='Fatality')&&x.tgl<=r[1]&&(!co||x.pt===co)).map(x=>x.tgl).sort().pop();
+ return{'Manhours':h,'Rata-rata manpower':days?sum(m,x=>num(x.org))/days:null,
+ 'Safe manhours':sum(S.manpower.filter(x=>x.tgl<=r[1]&&(!last||x.tgl>last)&&(!co||x.pt===co)),mh)+(last||co?0:num(S.set.saldo)),
+ 'Insiden':i.length,'Frequency Rate':h?n('Fatality','LTI')*1e6/h:null,'Severity Rate':h?sum(i,x=>num(x.hari))*1e6/h:null,
+ 'TRIR':h?n('Fatality','LTI','RWC','MTC')*1e6/h:null,'Temuan':t.length,
+ 'Closing rate %':t.length?t.filter(x=>x.closed&&x.closed<=r[1]).length*100/t.length:null,
+ 'Kepatuhan APD %':cek?sum(m,x=>num(x.patuh))*100/cek:null};
+}
+const table=(head,rows)=>rows.length?`<div class="scroll"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table></div>`:'<small>Belum ada data pada periode ini / No data for this period.</small>';
+const cell=(x,f)=>f.t==='file'?(x[f.k]?`<img src="${esc(x[f.k])}" width="80" alt="">`:''):esc(x[f.k]);
+const logTable=(k,r,act)=>{const f=[...BASE,...LOG[k].f];return table([...f.map(x=>x.l),...(act?['Aksi']:[])],pick(k,r).map(x=>[...f.map(c=>cell(x,c)),...(act?[`<button data-e="${x.id}">Ubah</button> <button data-d="${x.id}">Hapus</button>`]:[])]))};
+
+function dashboard(){
+ const r=range(),c=stats(r),p=stats(range(-1));
+ const kpi=Object.keys(c).map(k=>`<div>${k}<b>${fmt(c[k],2)}</b><small>Periode lalu: ${fmt(p[k],2)}</small></div>`).join('');
+ const tr=[-7,-6,-5,-4,-3,-2,-1,0].map(s=>{const q=range(s);return[q[0].slice(5),sum(pick('manpower',q),mh)]}),max=Math.max(1,...tr.map(x=>x[1]));
+ const cos=[...new Set(pick('manpower',r).map(x=>x.pt))];
+ const perCo=cos.map(n=>{const by=k=>pick(k,r).filter(x=>x.pt===n);return[esc(n),fmt(sum(by('manpower'),mh)),by('temuan').length,by('insiden').length,by('permit').length]});
+ const open=S.temuan.filter(x=>x.tgl<=r[1]&&(!x.closed||x.closed>r[1])&&(!co||x.pt===co));
+ const ph=pick('foto',r).map(x=>`<figure style="margin:0"><img src="${esc(x.img)}" alt=""><figcaption><small>${esc(x.tgl)} ${esc(x.ket)}</small></figcaption></figure>`).join('');
+ return`<h2>Laporan ${mode}: ${r[0]} s/d ${r[1]}${co?' | '+esc(co):''}</h2><div class="kpi">${kpi}</div>
+ <h2>Tren manhours (8 periode)</h2><div class="chart">${tr.map(x=>`<div>${fmt(x[1])}<i style="height:${x[1]/max*90}px"></i>${x[0]}</div>`).join('')}</div>
+ <h2>Per perusahaan</h2>${table(['Perusahaan','Manhours','Temuan','Insiden','Permit'],perCo)}
+ <h2>Temuan belum closed: ${open.length}</h2>${table(['Tanggal','Perusahaan','Uraian','Risiko','Due date'],open.map(x=>[x.tgl,x.pt,x.ket,x.risk,x.due].map(esc)))}
+ ${['insiden','temuan','kegiatan','permit','manpower'].map(k=>`<h2>${LOG[k].n}</h2>${logTable(k,r)}`).join('')}
+ <h2>Dokumentasi</h2><div class="photos">${ph}</div>
+ <div class="sign">${[['Dibuat oleh','oleh'],['Diperiksa oleh','periksa'],['Diketahui oleh','tahu']].map(([l,k])=>`<span>${l}<div>${esc(S.set[k])}</div></span>`).join('')}</div>`;
+}
+const input=(f,v)=>f.t==='select'?`<select name="${f.k}">${f.o.map(o=>`<option ${o===v?'selected':''}>${o}</option>`).join('')}</select>`
+ :f.t==='area'?`<textarea name="${f.k}">${esc(v)}</textarea>`
+ :f.t==='file'?`<input type="file" accept="image/*" name="${f.k}">`
+ :`<input type="${f.t}" name="${f.k}" value="${esc(v)}" ${f.t==='number'?'min="0" step="any"':''} ${f.k==='tgl'||f.k==='pt'?'required':''}>`;
+const form=(fs,d)=>`<form id="f">${fs.map(f=>`<label>${f.l}${input(f,d[f.k]??'')}</label>`).join('')}<button class="main">Simpan / Save</button></form>`;
+
+function render(){
+ $('title').textContent='Laporan HSE '+(S.set.pelapor||'');
+ $('sub').textContent=[S.set.proyek,S.set.owner&&'Owner: '+S.set.owner,S.set.mc&&'Maincon: '+S.set.mc].filter(Boolean).join(' | ');
+ $('nav').innerHTML=[['dash','Dashboard'],...Object.entries(LOG).map(([k,v])=>[k,v.n]),['set','Pengaturan']].map(([k,n])=>`<button data-t="${k}" class="${k===tab?'on':''}">${n}</button>`).join('');
+ const cos=[...new Set(S.manpower.map(x=>x.pt))];
+ $('bar').innerHTML=tab==='set'?'':`<select id="mode">${['Harian','Mingguan','Bulanan'].map(m=>`<option ${m===mode?'selected':''}>${m}</option>`).join('')}</select><input type="date" id="ref" value="${ref}"><select id="co"><option value="">Semua perusahaan</option>${cos.map(c=>`<option ${c===co?'selected':''}>${esc(c)}</option>`).join('')}</select>${tab==='dash'?'<button class="main" id="print">Cetak / PDF</button>':''}`;
+ if(tab==='dash')$('app').innerHTML=dashboard();
+ else if(tab==='set')$('app').innerHTML=`<h2>Pengaturan</h2>${form(SET,S.set)}<h2>Data</h2><p><small>Data tersimpan hanya di browser ini. Backup rutin.</small></p><button id="backup">Backup</button> <label>Restore dari file backup<input type="file" id="restore" accept=".json"></label>`;
+ else{const d=S[tab].find(x=>x.id===edit)||{tgl:ref,jam:8,jl:3};
+  $('app').innerHTML=`<h2>${edit?'Ubah':'Tambah'} ${LOG[tab].n}</h2>${form([...BASE,...LOG[tab].f],d)}<h2>Data periode terpilih</h2>${logTable(tab,range(),true)}`;}
+}
+const shrink=file=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const s=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL('image/jpeg',.7))};i.onerror=no;i.src=URL.createObjectURL(file)});
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.t){tab=d.t;edit=null;render()}
+ if(d.e){edit=d.e;render();scrollTo(0,0)}
+ if(d.d&&confirm('Hapus data ini?')){S[tab]=S[tab].filter(x=>x.id!==d.d);edit=null;save();render()}
+ if(b.id==='print')print();
+ if(b.id==='backup'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='backup-hse-'+local(new Date())+'.json';a.click()}
+});
+document.addEventListener('change',async e=>{
+ const t=e.target;
+ if(t.id==='mode'){mode=t.value;render()}
+ if(t.id==='ref'&&t.value){ref=t.value;render()}
+ if(t.id==='co'){co=t.value;render()}
+ if(t.id==='restore'){try{const d=JSON.parse(await t.files[0].text());if(!Object.keys(S).every(k=>k in d))throw 0;if(confirm('Ganti semua data dengan isi backup?')){S=d;save();render()}}catch{alert('File backup tidak valid.')}}
+});
+document.addEventListener('submit',async e=>{
+ e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
+ if(tab==='set')S.set=d;
+ else{
+  const old=S[tab].find(x=>x.id===edit);
+  if(d.pt)d.pt=d.pt.trim();
+  if(tab==='foto'){try{d.img=d.img.size?await shrink(d.img):old&&old.img}catch{d.img=''}if(!d.img)return alert('Pilih foto JPG atau PNG.')}
+  d.id=edit||Date.now().toString(36);
+  S[tab]=[...S[tab].filter(x=>x.id!==d.id),d];ref=d.tgl;edit=null;
+ }
+ save();render();
+});
+const q=indexedDB.open('hse',1);
+q.onupgradeneeded=()=>q.result.createObjectStore('s');
+q.onsuccess=()=>{db=q.result;const g=db.transaction('s').objectStore('s').get('data');g.onsuccess=()=>{S=g.result||S;render()}};
+q.onerror=()=>$('app').textContent='Penyimpanan browser tidak tersedia. Buka tanpa mode samaran.';
+</script></body></html>
